@@ -8,13 +8,14 @@ memory on their entity key with every join type: inner, left, right, outer (for 
 is applied left to right in heap order).
 
 Join keys come from the data only (DuckDB is the truth): every text column of a source table is
-normalised (case, accents, punctuation, [footnotes], parenthetical notes; no hand-made aliases) and the
-column containing the most seed entities is the table's key. A table where no column reaches
+normalised (case, accents, punctuation, [footnotes], parenthetical notes, word order; no hand-made
+aliases) and the column containing the most seed entities is the table's key. A table where no column reaches
 --min-key-overlap of the seed's entities is not joinable, and nodes containing it are not joined.
 The seed's key is its entity column from the seed relations (column without belongs_to).
 
 Which source column stands for which seed column: for each non-derived seed column, the node table and
-column with the highest score in the matrix (column_scores).
+column with the highest score in the verified matrix (column_scores from verify_matrix.py: embedding
+blended with value checks, join keys excluded).
 
 Per node: key overlap between the node's tables and with the seed, and per join type: rows, distinct
 keys, seed entities matched, duplicate keys (fan-out), NULL % per bound column, belongs_to violations
@@ -42,8 +43,8 @@ def normalize_key(value) -> str | None:
     text = unicodedata.normalize('NFKD', str(value))
     text = ''.join(ch for ch in text if not unicodedata.combining(ch))
     text = re.sub(r'\[[^\]]*\]|\([^)]*\)', ' ', text)
-    text = re.sub(r'[^0-9A-Za-z]+', ' ', text).strip().lower()
-    return text or None
+    words = sorted(re.sub(r'[^0-9A-Za-z]+', ' ', text).lower().split())  # "Korea, South" == "South Korea"
+    return ' '.join(words) or None
 
 
 def load_json(path):
@@ -87,15 +88,60 @@ def bind_columns(node_ids, seed_cols, entity, scores, keys):
     return binding
 
 
+MISSING_MARKERS = {'', 'na', 'n/a', 'n.a.', 'nan', 'none', 'null', '-', '--', '–', '—', '?', '..', '...'}
+_NUMBER = re.compile(r'^[$€£¥₹]?\s*([-+]?\d+(?:\.\d+)?)\s*(?:%|[A-Za-z²³/ .$]*)$')
+
+
+def is_missing(value) -> bool:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return True
+    return str(value).strip().lower() in MISSING_MARKERS
+
+
+def to_number(value):
+    """Messy cell -> float or None: '5,372,400[1]', '$1,234.5', '268,838 km2', '12.5%', 'n/a' -> None.
+
+    Only one number with an optional currency sign and unit is accepted, so 'SKU-1000' or 'Region 7' are
+    not numbers."""
+    if isinstance(value, bool) or is_missing(value):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = re.sub(r'\[[^\]]*\]', '', str(value)).strip()
+    text = text.replace('−', '-').replace(',', '').replace(' ', '').replace(' ', '')
+    m = _NUMBER.match(text)
+    return float(m.group(1)) if m else None
+
+
+def as_numbers(s: pd.Series) -> pd.Series:
+    if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
+        return s.astype(float)
+    return s.map(to_number).astype(float)
+
+
+def numeric_share(s: pd.Series) -> float:
+    """Share of the non-missing cells that parse as numbers."""
+    present = ~s.map(is_missing)
+    n = int(present.sum())
+    return float(as_numbers(s[present]).notna().sum()) / n if n else 0.0
+
+
+def numbers_close(x: pd.Series, y: pd.Series) -> pd.Series:
+    """Numbers agree when within 0.2% of the seed value or 0.05, whichever is larger."""
+    return (x - y).abs() <= (0.002 * x.abs()).clip(lower=0.05)
+
+
 def values_agree(a: pd.Series, b: pd.Series):
-    """Share of rows where seed and joined values agree (numeric: within 1% or 0.05)."""
-    both = a.notna() & b.notna()
+    """Share of rows where seed and joined values agree (numeric: numbers_close)."""
+    both = ~a.map(is_missing) & ~b.map(is_missing)
     if not both.any():
         return None
     x, y = a[both], b[both]
-    xn, yn = pd.to_numeric(x, errors='coerce'), pd.to_numeric(y, errors='coerce')
-    if xn.notna().all() and yn.notna().all():
-        ok = (xn - yn).abs() <= (0.01 * xn.abs()).clip(lower=0.05)
+    if numeric_share(x) >= 0.9 and numeric_share(y) >= 0.9:
+        xn, yn = as_numbers(x), as_numbers(y)
+        ok = numbers_close(xn, yn)[xn.notna() & yn.notna()]
+        if ok.empty:
+            return None
     else:
         ok = x.map(normalize_key) == y.map(normalize_key)
     return round(100.0 * ok.mean(), 1)
@@ -169,6 +215,8 @@ def render_text(report):
         flag = 'joinable' if k['joinable'] else 'NOT joinable'
         out.append(f"    {t:<4} {str(k['key'])!r:<30} {k['seed_entities_found_pct']:>5}% of seed entities  {flag}")
     out.append('')
+    if not report['nodes']:
+        out.append('No heap nodes to join (no table set matched the seed; see the heap).')
     for node in report['nodes']:
         out.append(f"[#{node['rank']}] {' + '.join(node['tables'])}   heap avg {node['heap_average_score']}")
         if not node['joinable']:
@@ -208,7 +256,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--seed', default='data/List_of_countries_by_life_expectancy__t4.csv')
     p.add_argument('--seed-queries', default='output/column_queries_groq.json')
-    p.add_argument('--matrix', default='output/groq_query_score_matrix.json')
+    p.add_argument('--matrix', default='output/verified_score_matrix.json', help='from verify_matrix.py')
     p.add_argument('--heap', default='output/ranked_groq_table_matrices.json')
     p.add_argument('--queries-dir', default='data/queries/queries/groq')
     p.add_argument('--db', default='data/seedandseek.duckdb')

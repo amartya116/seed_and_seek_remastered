@@ -1,0 +1,35 @@
+[
+  {
+    "column": "nation_name",
+    "description": "The name of the nation.",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the name of the nation?"
+  },
+  {
+    "column": "people",
+    "description": "The number of people in the nation (population).",
+    "is_numeric": true,
+    "belongs_to": "nation_name",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the population of the nation?"
+  },
+  {
+    "column": "gdp_imf_2026_musd",
+    "description": "The IMF projected GDP of the nation for 2026, expressed in millions of US dollars.",
+    "is_numeric": true,
+    "belongs_to": "nation_name",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the IMF projected GDP of the nation for 2026 in million US dollars?"
+  }
+]

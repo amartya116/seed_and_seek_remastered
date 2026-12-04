@@ -1,0 +1,46 @@
+[
+  {
+    "column": "Country",
+    "description": "The name of the country.",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "Which country is associated with the record?"
+  },
+  {
+    "column": "Capital",
+    "description": "The name of the capital city.",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the name of the capital city?"
+  },
+  {
+    "column": "GDP (US$ billions)",
+    "description": "The gross domestic product of the country measured in billions of US dollars.",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the GDP of the country in US$ billions?"
+  },
+  {
+    "column": "Population (millions)",
+    "description": "The population of the country measured in millions of people.",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the population of the country in millions?"
+  }
+]

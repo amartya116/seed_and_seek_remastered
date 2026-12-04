@@ -1,0 +1,71 @@
+[
+  {
+    "column": "Country",
+    "description": "The name of the country",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the name of the country?"
+  },
+  {
+    "column": "Life expectancy 2023 (both sexes)",
+    "description": "The average life expectancy for both sexes in 2023 for a country",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the average life expectancy for both sexes in 2023 for a country?"
+  },
+  {
+    "column": "Life expectancy 2023 (men)",
+    "description": "The average life expectancy for men in 2023 for a country",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": "Life expectancy 2023 (both sexes)",
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the average life expectancy for men in 2023 for a country?"
+  },
+  {
+    "column": "Life expectancy 2023 (women)",
+    "description": "The average life expectancy for women in 2023 for a country",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": "Life expectancy 2023 (both sexes)",
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the average life expectancy for women in 2023 for a country?"
+  },
+  {
+    "column": "Life expectancy 2019",
+    "description": "The average life expectancy in 2019 for a country",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What was the average life expectancy in 2019 for a country?"
+  },
+  {
+    "column": "Change 2019 to 2023 (years)",
+    "description": "The change in life expectancy from 2019 to 2023 for a country, measured in years",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": true,
+    "derived_from": [
+      "Life expectancy 2023 (both sexes)",
+      "Life expectancy 2019"
+    ],
+    "derivation_formula": "([Life expectancy 2023 (both sexes)] - [Life expectancy 2019])",
+    "query": "What is the change in life expectancy from 2019 to 2023 for a country, measured in years?"
+  }
+]

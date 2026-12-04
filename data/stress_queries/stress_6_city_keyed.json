@@ -1,0 +1,35 @@
+[
+  {
+    "column": "Capital city",
+    "description": "The name of the capital city.",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the name of the capital city?"
+  },
+  {
+    "column": "Country",
+    "description": "The name of the country that the capital city belongs to.",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "Which country does the capital city belong to?"
+  },
+  {
+    "column": "Continent",
+    "description": "The name of the continent that the country belongs to.",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "Which continent does the country belong to?"
+  }
+]

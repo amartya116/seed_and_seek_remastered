@@ -1,0 +1,35 @@
+[
+  {
+    "column": "Country name",
+    "description": "The name of the country.",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the name of the country?"
+  },
+  {
+    "column": "Population",
+    "description": "The total number of people living in the country.",
+    "is_numeric": true,
+    "belongs_to": "Country name",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the population of the country?"
+  },
+  {
+    "column": "GDP 2026 (US$ million)",
+    "description": "The gross domestic product of the country in 2026, measured in US dollars millions.",
+    "is_numeric": true,
+    "belongs_to": "Country name",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the 2026 GDP of the country in US$ million?"
+  }
+]

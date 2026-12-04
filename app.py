@@ -4,8 +4,9 @@
     python app.py --port 8080
 
 Steps (each runs as its own script, with this Python interpreter, from the project root):
-  profiler.py -> querygroq.py -> equationextractorforembedding.py -> match_groq_queries.py -> select_tables.py
-  -> join_heap_nodes.py (joins every heap node's tables from DuckDB, opened read-only)
+  profiler.py -> querygroq.py -> equationextractorforembedding.py -> match_groq_queries.py
+  -> verify_matrix.py (join keys and value checks against DuckDB, read-only) -> select_tables.py
+  -> join_heap_nodes.py (joins every heap node's tables from DuckDB, read-only)
 Shown: output/groq_table_set_max_heap.txt and output/join_report.txt. Needs GROQ_API_KEY in .env and
 data/seedandseek.duckdb (store_duckdb.py) for the join step.
 Only listens on 127.0.0.1. Uses the standard library only (no web framework).
@@ -41,6 +42,7 @@ def pipeline_steps(csv_path: Path, threshold: float):
         ('Queries and relations (Groq)', ['querygroq.py']),
         ('Seed equation', ['equationextractorforembedding.py']),
         ('ChromaDB matching and score matrix', ['match_groq_queries.py']),
+        ('Join keys and value checks (DuckDB, read-only)', ['verify_matrix.py', '--seed', str(csv_path)]),
         ('Heap of table sets', ['select_tables.py', '--threshold', f'{threshold:g}']),
         ('Join heap nodes (DuckDB, read-only)', ['join_heap_nodes.py', '--seed', str(csv_path)]),
     ]
@@ -48,7 +50,7 @@ def pipeline_steps(csv_path: Path, threshold: float):
 
 _lock = threading.Lock()
 _state = {'status': 'idle', 'file': None, 'threshold': None, 'steps': [], 'heap': None, 'report': None,
-          'error': None}
+          'error': None, 'no_match': False}
 
 
 def snapshot():
@@ -60,6 +62,7 @@ def run_pipeline(csv_path: Path, threshold: float):
     steps = pipeline_steps(csv_path, threshold)
     with _lock:
         _state.update(status='running', file=csv_path.name, threshold=threshold, heap=None, report=None, error=None,
+                      no_match=False,
                       steps=[{'name': name, 'status': 'pending', 'seconds': None, 'log': ''} for name, _ in steps])
     for old in (HEAP, REPORT):
         if old.exists():
@@ -99,6 +102,7 @@ def run_pipeline(csv_path: Path, threshold: float):
         _state['heap'] = heap
         _state['report'] = report
         _state['status'] = 'done' if heap else 'failed'
+        _state['no_match'] = bool(heap and heap.startswith('NO MATCHING TABLE SET'))
         if not heap:
             _state['error'] = f'Pipeline finished but {HEAP.relative_to(ROOT)} was not written'
 

@@ -1,0 +1,101 @@
+[
+  {
+    "column": "Nation",
+    "description": "The name of the nation (country)",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the name of the nation?"
+  },
+  {
+    "column": "Capital city",
+    "description": "The capital city of the nation",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the capital city of the nation?"
+  },
+  {
+    "column": "Continent",
+    "description": "The continent where the nation is located",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "Which continent is the nation located in?"
+  },
+  {
+    "column": "Population",
+    "description": "The total population of the nation",
+    "is_numeric": true,
+    "belongs_to": "Nation",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the population of the nation?"
+  },
+  {
+    "column": "Land area (km2)",
+    "description": "The total land area of the nation in square kilometres",
+    "is_numeric": true,
+    "belongs_to": "Nation",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the land area of the nation in square kilometres?"
+  },
+  {
+    "column": "GDP nominal IMF 2026 (USD million)",
+    "description": "The nominal GDP of the nation in 2026 according to the IMF, measured in USD millions",
+    "is_numeric": true,
+    "belongs_to": "Nation",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the nominal GDP of the nation in 2026 (USD million)?"
+  },
+  {
+    "column": "Life expectancy - total",
+    "description": "The average life expectancy at birth for the total population of the nation",
+    "is_numeric": true,
+    "belongs_to": "Nation",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the overall life expectancy at birth for the nation?"
+  },
+  {
+    "column": "Life expectancy - male",
+    "description": "The average life expectancy at birth for the male population of the nation",
+    "is_numeric": true,
+    "belongs_to": "Nation",
+    "subset_of": "Life expectancy - total",
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the life expectancy at birth for males in the nation?"
+  },
+  {
+    "column": "Life expectancy - female",
+    "description": "The average life expectancy at birth for the female population of the nation",
+    "is_numeric": true,
+    "belongs_to": "Nation",
+    "subset_of": "Life expectancy - total",
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the life expectancy at birth for females in the nation?"
+  }
+]

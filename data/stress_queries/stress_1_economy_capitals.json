@@ -1,0 +1,46 @@
+[
+  {
+    "column": "Country",
+    "description": "The name of the country.",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the name of the country?"
+  },
+  {
+    "column": "Capital",
+    "description": "The capital city of the country.",
+    "is_numeric": false,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the capital city of the country?"
+  },
+  {
+    "column": "GDP World Bank 2025 (USD million)",
+    "description": "The gross domestic product of the country in 2025, expressed in millions of US dollars, according to the World Bank.",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the GDP of the country in 2025 (in USD millions) according to the World Bank?"
+  },
+  {
+    "column": "Total population",
+    "description": "The total population of the country.",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the total population of the country?"
+  }
+]

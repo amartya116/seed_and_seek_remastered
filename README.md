@@ -15,7 +15,13 @@ seed CSV ─ profiler.py ─► stats ─ querygroq.py / query.py ─► one NL 
             match_groq_queries.py (ChromaDB) ─► score matrix  (seed columns x source tables, 0-100)
                                               │
                                               ▼
-            select_tables.py + table_equations.py ─► max-heap of minimal table sets that satisfy the equation
+            verify_matrix.py (DuckDB, read-only) ─► verified matrix (join keys from the data, value checks)
+                                              │
+                                              ▼
+            select_tables.py + table_equations.py ─► max-heap of minimal table sets
+                                              │
+                                              ▼
+            join_heap_nodes.py (DuckDB, read-only) ─► join report per heap node
 ```
 
 Run from the project root; paths are relative to it. Put API keys in a `.env` file next to the
@@ -72,6 +78,38 @@ Each cell is the best score among that table's columns; the JSON also keeps the 
 source column (`column_scores`). Outputs: `output/groq_query_score_matrix.json` / `.csv` / `.txt` and
 `output/groq_query_distance_matrix.csv`.
 
+### 4b. Check the matrix against the data
+
+```
+python verify_matrix.py --seed data/List_of_countries_by_life_expectancy__t4.csv
+# -> output/verified_score_matrix.json   (input of steps 5 and 6)
+```
+
+The embeddings only see names and descriptions, so this step looks at the rows in DuckDB (read-only):
+
+- **Join keys from the data.** Each source table's key is the text column holding the most seed entities.
+  Tables under 30% (`--min-key-overlap`) cannot be joined and are left out (e.g. regional GDP groupings).
+- **Key columns are not values.** A table's join key may only stand for the seed's key, never for another
+  seed column (a life-expectancy table's "Countries" is not a "Capital").
+- **The seed key is not scored**, nor is a key alias (a column whose normalised values equal the key's,
+  such as `Countries__norm`): every joinable table has it, so it only inflated the averages.
+- **Values.** Each seed column is joined to each source column on the key and compared. Messy cells
+  are parsed first (`5,372,400[1]`, `268,838 km²`, `$1.2`, `n/a`, `—`). A numeric value score is the best of:
+  closeness `exp(-median relative error / 1%)` (rounding and noise still score high), a unit conversion
+  (0.9 × closeness after scaling by the median ratio: billions vs millions), and 0.3 × rank correlation
+  (same quantity, another year or source). Text must be equal after normalising. The blended score is
+  `0.5 * embedding + 0.5 * 100 * value` (`--value-weight`). For a column name the embeddings barely relate
+  (below `--min-embed` 40, e.g. "All") only a near-exact match counts.
+- **Qualify vs rank.** A table qualifies for a seed column when `max(embedding, blended)` reaches the
+  threshold (`gate`), and table sets are ranked by the blended score (`similarities`). So the right kind
+  of column with noisy or older values is ranked lower, not dropped, and well-matching values can qualify
+  a column whose name the embeddings missed. "Life expectancy 2023" ranks the UN 2023 table above WHO
+  2019; "Water area" picks the inland water column, not total area.
+
+Entity names are normalised the same way everywhere: case, accents, punctuation, footnotes,
+parenthetical notes and word order ("Korea, South" = "South Korea"). There is no alias list, so
+"Türkiye" vs "Turkey" still does not match.
+
 ### 5. Heap of table sets (candidates)
 
 ```
@@ -81,7 +119,9 @@ python select_tables.py --threshold 60
 
 Enumerates all **minimal** table sets in which every seed column has a table scoring >= `--threshold`
 (dropping any table would leave a seed column uncovered), and ranks them in a max-heap by the average
-of each seed column's best score. These are the candidates that step 6 joins.
+of each seed column's best score. These are the candidates that step 6 joins. When some seed column has
+no table at the threshold, the heap file says `NO MATCHING TABLE SET` and lists the best score per
+column (the script still succeeds).
 
 `--mode equation` instead keeps only sets that satisfy the seed equation (rules in `table_equations.py`:
 `subset_of` groups inside one table, `belongs_to` the table's key, key matches the seed entity,
@@ -123,12 +163,36 @@ columns to the seed. This needs the source tables' rows, which are not in this r
 python app.py      # then open http://127.0.0.1:8000
 ```
 
-Upload a seed CSV, set the match threshold, and click **Run pipeline**. It runs steps 1-6 in order
+Upload a seed CSV, set the match threshold, and click **Run pipeline**. It runs steps 1-6 (with 4b) in order
 (each script with the same Python interpreter, from the project root), shows each step's status and
 log, and displays the heap (`output/groq_table_set_max_heap.txt`) and the join report
 (`output/join_report.txt`); both can be downloaded. Uploads are saved
 to `data/uploads/` (git-ignored). It needs `GROQ_API_KEY` in `.env`, uses only the standard library,
 and listens on 127.0.0.1 only. One run at a time.
+
+## Stress tests
+
+```
+python stress_test.py            # 8 seeds; checks that the expected table set is #1 in the heap
+python stress_test.py --only 3   # one case
+```
+
+13 seeds in `data/`, built from the DuckDB tables (read-only), each with its expected top table set:
+
+- `stress_1`–`stress_6`: clean values. Economy + capitals, area with a derived density, life expectancy
+  2023, messy entity names, an unrelated product catalogue (should match nothing), a city-keyed seed.
+- `noisy_1`–`noisy_5`: one kind of real-world noise each. Other units (US$ billions, population in
+  millions), measurement drift (rounded, ±0.3 years, blanks), formatting (`1,234`, `km²` in cells, `n/a`,
+  footnotes), dirty entity names (typos, aliases, fictional rows, duplicates), and a column no table has
+  (`Hospital beds…` is **synthetic**; under "every column must be covered" it should match nothing).
+- the t4 seed and `test_country_profile.csv`.
+
+The Groq queries of each seed are saved in `data/stress_queries/`, so reruns make no API calls
+(`--fresh-queries` to call Groq again; on Groq's per-minute limit it waits 65 s and retries once).
+
+Known limit: entity names with typos or aliases do not match (`noisy_4` joins only 5 of 12 names:
+"Columbia", "Deutschland", "The Netherlands" are lost). The join report's `agree%` counts exact matches
+(within 0.2%), so it is low for other units or noisy values even when the right table is chosen.
 
 ## Setup
 
@@ -146,10 +210,12 @@ output/                                             generated JSON/CSV/TXT (git-
 profiler.py  querygroq.py  query.py                 seed -> stats -> queries + relations
 equationextractorforembedding.py                    relations -> seed equation
 match_groq_queries.py                               queries -> score matrix
+verify_matrix.py                                    score matrix + DuckDB -> verified matrix (keys, values)
 select_tables.py  table_equations.py                score matrix (+ equations) -> heap
 join_heap_nodes.py                                  heap nodes -> joins from DuckDB (read-only) -> report
 store_duckdb.py                                     source tables -> data/seedandseek.duckdb
 app.py  web/index.html                               web UI: upload CSV, run everything, show the heap
+stress_test.py  data/stress_*.csv  data/stress_queries/   regression run over the stress-test seeds
 ```
 
 ## AI assistance

@@ -1,0 +1,68 @@
+[
+  {
+    "column": "SKU",
+    "description": "The unique identifier code for each product SKU.",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the SKU code for a product?"
+  },
+  {
+    "column": "Product name",
+    "description": "The name or title of the product.",
+    "is_numeric": false,
+    "belongs_to": "SKU",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the product name for a given SKU?"
+  },
+  {
+    "column": "Category",
+    "description": "The category to which a product belongs.",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the category name?"
+  },
+  {
+    "column": "Unit price (USD)",
+    "description": "The price per unit of the product in US dollars.",
+    "is_numeric": true,
+    "belongs_to": "SKU",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the unit price in USD for a SKU?"
+  },
+  {
+    "column": "Units sold last month",
+    "description": "The number of units of the product sold during the last month.",
+    "is_numeric": true,
+    "belongs_to": "SKU",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "How many units were sold last month for a SKU?"
+  },
+  {
+    "column": "Average customer rating",
+    "description": "The average rating given by customers to the product.",
+    "is_numeric": true,
+    "belongs_to": "SKU",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the average customer rating for a SKU?"
+  }
+]

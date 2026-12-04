@@ -1,0 +1,57 @@
+[
+  {
+    "column": "Country",
+    "description": "The name of the country the row describes",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the name of the country?"
+  },
+  {
+    "column": "Life expectancy",
+    "description": "The overall life expectancy for the country, measured in years",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the overall life expectancy of a country?"
+  },
+  {
+    "column": "Male",
+    "description": "Life expectancy for males in the country, measured in years",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": "Life expectancy",
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the male life expectancy for a country?"
+  },
+  {
+    "column": "Female",
+    "description": "Life expectancy for females in the country, measured in years",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": "Life expectancy",
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the female life expectancy for a country?"
+  },
+  {
+    "column": "Hospital beds per 1,000 people (synthetic)",
+    "description": "Number of hospital beds available per 1,000 people in the country (synthetic estimate)",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "How many hospital beds per 1,000 people are available in a country?"
+  }
+]

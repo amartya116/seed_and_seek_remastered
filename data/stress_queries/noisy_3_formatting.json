@@ -1,0 +1,46 @@
+[
+  {
+    "column": "Country",
+    "description": "The name of the country",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the name of the country?"
+  },
+  {
+    "column": "Population",
+    "description": "The number of people living in the country",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the population of the country?"
+  },
+  {
+    "column": "Total area",
+    "description": "The total area of the country, including land and water, measured in square kilometres",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the total area of the country?"
+  },
+  {
+    "column": "Land area (km²)",
+    "description": "The land area of the country, measured in square kilometres",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": "Total area",
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the land area of the country?"
+  }
+]

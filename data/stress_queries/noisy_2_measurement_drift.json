@@ -1,0 +1,46 @@
+[
+  {
+    "column": "Country",
+    "description": "The name of the country.",
+    "is_numeric": false,
+    "belongs_to": null,
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the name of the country?"
+  },
+  {
+    "column": "Life expectancy (years)",
+    "description": "The overall life expectancy in years for the country.",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": null,
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the overall life expectancy (in years) for a country?"
+  },
+  {
+    "column": "Male life expectancy",
+    "description": "The average life expectancy in years for males in the country.",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": "Life expectancy (years)",
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the male life expectancy (in years) for a country?"
+  },
+  {
+    "column": "Female life expectancy",
+    "description": "The average life expectancy in years for females in the country.",
+    "is_numeric": true,
+    "belongs_to": "Country",
+    "subset_of": "Life expectancy (years)",
+    "is_derived": false,
+    "derived_from": [],
+    "derivation_formula": null,
+    "query": "What is the female life expectancy (in years) for a country?"
+  }
+]

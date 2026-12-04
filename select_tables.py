@@ -1,9 +1,16 @@
 """Find minimal table combinations that fulfil every query and rank them in a max-heap.
 
-    python select_tables.py --matrix output/groq_query_score_matrix.json --threshold 60 \
+    python select_tables.py --matrix output/verified_score_matrix.json --threshold 60 \
         --output output/ranked_groq_table_matrices.json --heap-txt output/groq_table_set_max_heap.txt
 
-Scores are cosine similarity x 100. Two coverage modes:
+Scores are 0-100. The default input is the verified matrix from verify_matrix.py: only tables that can be
+joined to the seed (key found in the data), join keys excluded, embedding blended with value checks. Its
+seed-key row (`key_rows`) is not scored: every joinable table has the key. A table qualifies for a seed
+column when its `gate` score (max of embedding and blended) reaches the threshold; sets are ranked by the
+blended `similarities`. If some seed column has no
+table at the threshold, a "NO MATCHING TABLE SET" heap is written and the script still exits 0.
+
+Two coverage modes:
 
   queries   (default) candidates: a table fulfils a query when its best score is >= threshold. Every
             query must be fulfilled and no table may be redundant. The candidates are then joined and
@@ -74,10 +81,12 @@ def minimal_covers(cand, max_tables, limit):
     return found
 
 
-def ranked_matrices(scores, threshold, per_query=None, max_tables=None, limit=200000):
-    """Rank all minimal-cover matrices with a max-priority heap."""
+def ranked_matrices(scores, threshold, per_query=None, max_tables=None, limit=200000, gate=None):
+    """Rank all minimal-cover matrices with a max-priority heap.
+
+    gate (optional, same shape as scores) decides which tables qualify for a query; scores rank them."""
     n_q = len(scores)
-    cand = candidates(scores, threshold, per_query)
+    cand = candidates(gate if gate is not None else scores, threshold, per_query)
     uncovered = [q for q, tables in enumerate(cand) if not tables]
     if uncovered:
         raise ValueError(
@@ -131,11 +140,35 @@ def equation_covers(seed, tables, scores, threshold, max_tables=None, top_k=3, l
     return [found[heapq.heappop(heap)[3]] for _ in range(len(heap))]
 
 
-def heap_tree(ranked, labels, threshold, priority):
+def matrix_notes(data):
+    """Lines describing the verification of the matrix (seed key, tables left out)."""
+    notes = []
+    if data.get('seed_key'):
+        aliases = ''.join(f", alias {a!r}" for a in data.get('key_aliases') or [])
+        notes.append(f"Seed key: {data['seed_key']!r}{aliases} (join key; not scored)")
+    for tid, d in (data.get('dropped_tables') or {}).items():
+        notes.append(f"Left out, not joinable: {tid} (best key column {d.get('key')!r} holds "
+                     f"{d.get('seed_entities_found_pct')}% of seed entities)")
+    return notes
+
+
+def no_match_text(rows, scores, ids, threshold, notes):
+    lines = ["NO MATCHING TABLE SET", f"Threshold: {threshold:g}/100", "",
+             "No joinable source table reaches the threshold for these seed columns:"]
+    for col, row in zip(rows, scores):
+        best = max(range(len(row)), key=lambda t: row[t]) if row else None
+        if best is None:
+            lines.append(f"  {col}: no joinable table")
+        elif row[best] < threshold:
+            lines.append(f"  {col}: best {row[best]:.2f} ({ids[best]})")
+    return "\n".join(lines + ([""] + notes if notes else [])) + "\n"
+
+
+def heap_tree(ranked, labels, threshold, priority, notes=()):
     """Render ranked results as an array max-heap: node i has children 2i and 2i+1."""
     lines = ["MAX-HEAP TREE OF MINIMAL TABLE SETS",
              f"Threshold: {threshold:g}/100 | Total minimal covers: {len(ranked)}",
-             f"Priority: {priority}", ""]
+             f"Priority: {priority}", *notes, ""]
 
     def name(i):
         r = ranked[i - 1]
@@ -177,9 +210,24 @@ def run_equation_mode(args, data, tables, table_ids):
     return ranked
 
 
+def write_no_match(args, data, queries, scores, table_ids, notes, mode):
+    """No table set covers the seed: write an empty ranking and an explanatory heap text."""
+    out = {'matrix_source': args.matrix, 'mode': mode, 'threshold': args.threshold, 'score_scale': '0-100',
+           'total_valid_combinations': 0, 'no_match': True,
+           'queries': [{k: q[k] for k in ('id', 'seed_column', 'query')} for q in queries], 'ranked': []}
+    target = Path(args.output)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(out, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    text = no_match_text([q['seed_column'] for q in queries], scores, table_ids, args.threshold, notes)
+    if args.heap_txt:
+        Path(args.heap_txt).write_text(text, encoding='utf-8')
+    print(text)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--matrix', default='output/groq_query_score_matrix.json')
+    p.add_argument('--matrix', default='output/verified_score_matrix.json',
+                   help='verified matrix from verify_matrix.py (or the raw embedding matrix)')
     p.add_argument('--threshold', type=float, default=50,
                    help='minimum score (0-100) for a table to fulfil a query')
     p.add_argument('--top', type=int, default=None,
@@ -209,16 +257,28 @@ def main():
         scores = [[100 * s for s in row] for row in data['scores']]
     else:
         raise ValueError("Matrix JSON must contain either 'similarities' or 'scores'")
-    if not scores or not tables:
+    if not scores:
         raise ValueError('Score matrix is empty')
     table_ids = [table['id'] if isinstance(table, dict) else table for table in tables]
+    notes = matrix_notes(data)
     mode = args.mode
     if mode == 'auto':
         mode = 'equation' if 'column_scores' in data else 'queries'
-    if mode == 'equation':
-        ranked = run_equation_mode(args, data, tables, table_ids)
+    if mode == 'queries':
+        key_rows = set(data.get('key_rows') or [])
+        keep = [q for q in range(len(queries)) if q not in key_rows]
+        queries, scores = [queries[q] for q in keep], [scores[q] for q in keep]
+        gate = [data['gate'][q] for q in keep] if 'gate' in data else None
+        weak = [q for q, row in enumerate(gate or scores) if not row or max(row) < args.threshold]
+        if not scores or weak:
+            write_no_match(args, data, queries, gate or scores, table_ids, notes, mode)
+            return
+        ranked = ranked_matrices(scores, args.threshold, args.per_query, args.max_tables, gate=gate)
     else:
-        ranked = ranked_matrices(scores, args.threshold, args.per_query, args.max_tables)
+        if not tables:
+            write_no_match(args, data, data['queries'], data['similarities'], table_ids, notes, mode)
+            return
+        ranked = run_equation_mode(args, data, tables, table_ids)
     extra = ('binding', 'computed', 'not_computable') if mode == 'equation' else ()
     out = {'matrix_source': args.matrix, 'mode': mode, 'threshold': args.threshold, 'score_scale': '0-100',
            'total_valid_combinations': len(ranked), 'search_truncated': False,
@@ -238,8 +298,9 @@ def main():
         labels = [[Path(tables[t]['source_file']).stem if isinstance(tables[t], dict) else str(tables[t])
                    for t in r['tables']] for r in ranked[:args.top]]
         priority = ('mean score per non-derived seed column, equation-valid sets only' if mode == 'equation'
-                    else "average of each query's best similarity score (higher is better)")
-        Path(args.heap_txt).write_text(heap_tree(out['ranked'], labels, args.threshold, priority),
+                    else "average of each seed column's best score, embedding blended with value checks"
+                    if 'gate' in data else "average of each query's best similarity score (higher is better)")
+        Path(args.heap_txt).write_text(heap_tree(out['ranked'], labels, args.threshold, priority, notes),
                                        encoding='utf-8')
         print(f"Heap tree written to {args.heap_txt}")
     qids = [q['id'] for q in out['queries']]

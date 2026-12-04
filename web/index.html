@@ -64,7 +64,7 @@
 <body>
 <main>
   <h1>Seed &amp; Seek</h1>
-  <p class="sub">Upload a seed CSV. One click runs profiling, Groq queries, the seed equation, ChromaDB matching, the heap of table sets, and joins every heap node from DuckDB.</p>
+  <p class="sub">Upload a seed CSV. One click runs profiling, Groq queries, the seed equation, ChromaDB matching, join-key and value checks against DuckDB, the heap of table sets, and joins every heap node.</p>
 
   <section class="panel">
     <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose a CSV file">
@@ -156,7 +156,8 @@ function showError(msg) {
 
 function render(state) {
   $('progress').classList.remove('hidden');
-  const label = { running: 'Running…', done: 'Finished', failed: 'Stopped', idle: 'Pipeline' }[state.status] || 'Pipeline';
+  let label = { running: 'Running…', done: 'Finished', failed: 'Stopped', idle: 'Pipeline' }[state.status] || 'Pipeline';
+  if (state.status === 'done' && state.no_match) label = 'Finished · no matching tables';
   $('progressTitle').textContent = state.file ? `${label} · ${state.file} · threshold ${state.threshold}` : label;
   $('error').textContent = state.error || '';
   $('error').classList.toggle('hidden', !state.error);
