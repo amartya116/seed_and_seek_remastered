@@ -1,8 +1,8 @@
 # Seed & Seek (remastered)
 
 Data augmentation from a seed file. You give it a small **seed CSV**; it finds other tables that
-describe the same entities and picks the combinations of tables that can supply every seed column.
-Augmentation (joining those tables onto the seed) comes next and is not built yet.
+describe the same entities, picks the combinations of tables that can supply every seed column, and
+adds the entities those tables have and the seed does not (new rows) — as many as the user chooses.
 
 ## Pipeline
 
@@ -22,6 +22,9 @@ seed CSV ─ profiler.py ─► stats ─ querygroq.py / query.py ─► one NL 
                                               │
                                               ▼
             join_heap_nodes.py (DuckDB, read-only) ─► join report per heap node
+                                              │
+                                              ▼
+            augment.py find ─► new rows found  ──(user picks N)──► augment.py apply ─► augmented seed CSV
 ```
 
 Run from the project root; paths are relative to it. Put API keys in a `.env` file next to the
@@ -141,6 +144,37 @@ represented by the best-scoring column among the node's tables. Per node and joi
 rows, distinct keys, % of seed entities matched, duplicate keys, NULL %, whether `belongs_to` holds (one
 value per entity), and agreement with the seed's own values. It also flags a source column that stands
 for several seed columns, and lists seed keys a table does not contain.
+
+### 7. Augment the seed with new rows
+
+```
+python augment.py find  --seed data/List_of_countries_by_life_expectancy__t4.csv
+# -> output/augmentation_candidates.json      ("we found N new rows")
+python augment.py apply --seed data/List_of_countries_by_life_expectancy__t4.csv --n 20 [--node 3]
+# -> output/augmented_seed.csv, output/augmentation_report.json
+```
+
+`find` outer-joins the tables of the first joinable heap nodes (`--max-nodes`, default 5; DuckDB
+read-only) on the entity key and keeps every key that is **not** in the seed. Each candidate gets
+exactly the seed's columns through the node's column binding from step 6:
+
+- the entity column keeps the source's spelling; keys are normalised as everywhere else, so
+  "Korea, South" is recognised as the seed's "South Korea" and is not offered again;
+- numeric columns are parsed from messy cells, and rescaled when the overlapping entities show the
+  source in another unit by a power of ten (GDP in billions vs a seed in millions);
+- derived seed columns are computed from their `derivation_formula` when it is plain arithmetic
+  (`[A] - [B]`, `[A] * 1000000 / [B]`), rounded like the seed; a key alias (`Countries__norm`) is
+  rebuilt from the key;
+- one row per entity (first non-missing value; conflicts are counted).
+
+Rows are ranked by completeness (share of seed columns filled), then by how many tables supplied
+them. Rows below `--min-complete` (default 0.5) are not offered. `apply` reads the candidates file,
+so exactly the rows the user saw are added: the first `--n` of the chosen node. The CSV has the
+seed's columns plus `_origin` (seed / added), `_source_tables` and `_completeness`
+(`--no-provenance` to leave them out); the report has the source `table.column` of every added cell.
+
+In the web UI this is the last panel: "We found N new rows … How many do you want to add?" with a
+live preview of the rows in order, then a download of the augmented CSV.
 
 ### Source tables in DuckDB
 

@@ -59,12 +59,28 @@
   .result-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
   .result-head h2 { margin: 0; }
   .result-head .btn { margin-left: auto; padding: 6px 12px; font-size: 13px; }
+  .found { font-size: 17px; margin: 0 0 4px; }
+  .found strong { color: var(--accent); font-size: 22px; font-variant-numeric: tabular-nums; }
+  select { padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg);
+           color: var(--ink); font: inherit; max-width: 100%; }
+  input[type=range] { width: 220px; accent-color: var(--accent); }
+  .check { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink); margin: 0; }
+  .note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  .table-wrap { overflow-x: auto; margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+  th { background: var(--bg); color: var(--muted); font-weight: 600; position: sticky; top: 0; }
+  tr:last-child td { border-bottom: 0; }
+  td.empty { color: var(--muted); }
+  .done-box { margin-top: 16px; padding: 14px; border-radius: 8px; border: 1px solid var(--ok);
+              background: color-mix(in srgb, var(--ok) 8%, transparent); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .done-box .btn { margin-left: auto; }
 </style>
 </head>
 <body>
 <main>
   <h1>Seed &amp; Seek</h1>
-  <p class="sub">Upload a seed CSV. One click runs profiling, Groq queries, the seed equation, ChromaDB matching, join-key and value checks against DuckDB, the heap of table sets, and joins every heap node.</p>
+  <p class="sub">Upload a seed CSV. One click runs profiling, Groq queries, the seed equation, ChromaDB matching, join-key and value checks against DuckDB, the heap of table sets, joins every heap node, and finds the new rows you can add to your seed.</p>
 
   <section class="panel">
     <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose a CSV file">
@@ -105,6 +121,40 @@
       seed% = seed entities found · dup = duplicate keys · belongs_to = one value per entity · agree% = values equal to the seed's.</p>
     <pre id="report"></pre>
   </section>
+
+  <section id="augment" class="panel hidden">
+    <h2>Augment your seed</h2>
+    <p id="augFound" class="found"></p>
+    <p id="augFrom" class="sub" style="margin:0"></p>
+    <div id="augControls">
+      <div class="row">
+        <div id="nodeBox">
+          <label for="node">Source tables (heap node)</label>
+          <select id="node"></select>
+        </div>
+        <div>
+          <label for="nRows">How many rows do you want to add?</label>
+          <div style="display:flex; gap:10px; align-items:center">
+            <input id="nRows" type="number" min="0" step="1" value="0">
+            <input id="nRange" type="range" min="0" step="1" value="0" aria-label="Rows to add">
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <label class="check"><input id="prov" type="checkbox" checked> Add provenance columns (_origin, _source_tables, _completeness)</label>
+        <div class="grow"></div>
+        <button id="augRun">Add rows to seed</button>
+      </div>
+      <p id="augNotes" class="note"></p>
+      <p id="augError" class="error hidden" style="margin-top:12px"></p>
+      <div class="table-wrap"><table id="augTable"></table></div>
+      <p id="augMore" class="note"></p>
+      <div id="augDone" class="done-box hidden">
+        <span id="augDoneText"></span>
+        <a class="btn" href="/api/augmented.csv">Download augmented CSV</a>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -137,6 +187,8 @@ $('run').addEventListener('click', async () => {
   $('run').disabled = true;
   $('result').classList.add('hidden');
   $('joins').classList.add('hidden');
+  $('augment').classList.add('hidden');
+  candKey = null;
   const params = new URLSearchParams({ name: chosen.name, threshold: $('threshold').value });
   try {
     const res = await fetch(`/api/run?${params}`, { method: 'POST', body: chosen });
@@ -185,7 +237,131 @@ function render(state) {
   }));
   if (state.heap) { $('heap').textContent = state.heap; $('result').classList.remove('hidden'); }
   if (state.report) { $('report').textContent = state.report; $('joins').classList.remove('hidden'); }
+  if (state.candidates) renderCandidates(state.candidates, state.augmented);
 }
+
+// ---- augmentation: "we found N rows, how many do you want to add?"
+const PREVIEW_ROWS = 10;
+let cand = null, candKey = null;
+
+function currentNode() {
+  return cand.nodes.find((n) => String(n.rank) === $('node').value) || cand.nodes[0];
+}
+
+function renderCandidates(c, augmented) {
+  const key = JSON.stringify([c.recommended_node, c.nodes.map((n) => [n.rank, n.found])]);
+  if (key === candKey) return;  // polling: keep what the user typed
+  candKey = key; cand = c;
+  $('augment').classList.remove('hidden');
+  $('augDone').classList.add('hidden');
+  $('augError').classList.add('hidden');
+  if (!c.nodes.length) {
+    $('augFound').textContent = 'No new rows found: no heap node could be joined.';
+    $('augFrom').textContent = ''; $('augControls').classList.add('hidden'); return;
+  }
+  $('augControls').classList.remove('hidden');
+  $('node').replaceChildren(...c.nodes.map((n) => {
+    const o = document.createElement('option');
+    o.value = n.rank;
+    o.textContent = `#${n.rank} ${n.tables.map((t) => t.id).join(' + ')} · ${n.found} new rows`
+      + (n.rank === c.recommended_node ? ' (recommended)' : '');
+    return o;
+  }));
+  $('node').value = c.recommended_node;
+  $('nodeBox').classList.toggle('hidden', c.nodes.length < 2);
+  selectNode(true);
+  if (augmented) showDone(augmented);
+}
+
+function selectNode(resetCount) {
+  const n = currentNode();
+  $('augFound').innerHTML = '';
+  const strong = document.createElement('strong'); strong.textContent = n.found;
+  $('augFound').append('We found ', strong,
+    ` new ${n.found === 1 ? 'row' : 'rows'} that your seed (${cand.seed_rows} rows) does not have yet.`);
+  $('augFrom').textContent = `From ${n.tables.map((t) => `${t.id} (${t.file})`).join(', ')} · joined on "${cand.seed_key}"`
+    + ` · rows with at least ${Math.round(cand.min_complete * 100)}% of the seed columns filled`
+    + (n.below_min_complete ? ` (${n.below_min_complete} emptier ${n.below_min_complete === 1 ? 'row' : 'rows'} left out)` : '');
+  for (const id of ['nRows', 'nRange']) { $(id).max = n.found; if (resetCount) $(id).value = n.found; }
+  const disabled = n.found === 0;
+  for (const id of ['nRows', 'nRange', 'augRun']) $(id).disabled = disabled;
+  const notes = Object.entries(n.unit_rescaled || {}).map(([col, f]) => `${col}: source values ×${f} to match your unit`);
+  const computed = Object.entries(n.column_sources || {}).filter(([, s]) => s && !/^T\d+\./.test(s))
+    .map(([col, s]) => `${col}: ${s}`);
+  const rejected = n.rejected_columns || {};
+  const dups = n.possible_duplicates || [];
+  const missing = Object.entries(n.column_sources || {}).filter(([c, s]) => !s && !(c in rejected)).map(([col]) => col);
+  const lines = [...notes, ...computed,
+    ...Object.entries(rejected).map(([col, why]) => `Left empty: ${col}, ${why}`),
+    ...(missing.length ? [`No source for: ${missing.join(', ')} (left empty)`] : []),
+    ...(dups.length ? [`Not offered, may already be in your seed: `
+      + dups.map((d) => `${d.key} (≈ ${d.like.join(', ')})`).join(', ')] : [])];
+  $('augNotes').replaceChildren(...lines.map((l) => { const d = document.createElement('div'); d.textContent = l; return d; }));
+  renderPreview();
+}
+
+function clampCount() {
+  const max = currentNode().found;
+  let v = Math.round(Number($('nRows').value));
+  if (!Number.isFinite(v) || v < 0) v = 0;
+  return Math.min(v, max);
+}
+
+function renderPreview() {
+  const n = currentNode(), count = clampCount();
+  const rows = n.rows.slice(0, Math.min(count, PREVIEW_ROWS));
+  const table = $('augTable');
+  table.replaceChildren();
+  if (!count) { $('augMore').textContent = n.found ? 'Choose how many rows to add.' : ''; table.parentElement.classList.add('hidden'); return; }
+  table.parentElement.classList.remove('hidden');
+  const head = document.createElement('tr');
+  for (const h of ['#', ...cand.columns, 'filled']) { const th = document.createElement('th'); th.textContent = h; head.append(th); }
+  const thead = document.createElement('thead'); thead.append(head);
+  const tbody = document.createElement('tbody');
+  rows.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    const cells = [i + 1, ...cand.columns.map((c) => r.values[c]), `${Math.round(r.completeness * 100)}%`];
+    for (const v of cells) {
+      const td = document.createElement('td');
+      if (v === null || v === undefined) { td.textContent = '—'; td.className = 'empty'; }
+      else td.textContent = typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 3 }) : v;
+      tr.append(td);
+    }
+    tbody.append(tr);
+  });
+  table.append(thead, tbody);
+  $('augMore').textContent = `Preview of the rows that will be added, most complete first`
+    + (count > PREVIEW_ROWS ? ` · ${count - PREVIEW_ROWS} more not shown` : '') + '.';
+}
+
+function showDone(a) {
+  $('augDone').classList.remove('hidden');
+  $('augDoneText').textContent = `Added ${a.added} ${a.added === 1 ? 'row' : 'rows'}: your seed went from `
+    + `${a.seed_rows} to ${a.rows_after} rows (filled cells ${a.filled_cells_before} → ${a.filled_cells_after}).`;
+}
+
+$('node').addEventListener('change', () => { $('augDone').classList.add('hidden'); selectNode(true); });
+$('nRows').addEventListener('input', () => { $('nRange').value = clampCount(); $('augDone').classList.add('hidden'); renderPreview(); });
+$('nRows').addEventListener('change', () => { $('nRows').value = clampCount(); renderPreview(); });
+$('nRange').addEventListener('input', () => { $('nRows').value = $('nRange').value; $('augDone').classList.add('hidden'); renderPreview(); });
+$('prov').addEventListener('change', () => $('augDone').classList.add('hidden'));
+
+$('augRun').addEventListener('click', async () => {
+  const count = clampCount();
+  $('nRows').value = count;
+  $('augRun').disabled = true;
+  $('augError').classList.add('hidden');
+  const params = new URLSearchParams({ n: count, node: currentNode().rank, provenance: $('prov').checked ? '1' : '0' });
+  try {
+    const res = await fetch(`/api/augment?${params}`, { method: 'POST' });
+    const body = await res.json();
+    if (!res.ok) { $('augError').textContent = body.error || `Request failed (${res.status})`; $('augError').classList.remove('hidden'); }
+    else showDone(body);
+  } catch (err) {
+    $('augError').textContent = `Could not reach the server: ${err.message}`; $('augError').classList.remove('hidden');
+  }
+  $('augRun').disabled = currentNode().found === 0;
+});
 
 async function poll() {
   clearTimeout(timer);
